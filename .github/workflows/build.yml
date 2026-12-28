@@ -33,9 +33,10 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
+          cache-dependency-path: requirements.txt
 
       - name: התקנת ספריות
-        run: pip install -q pymupdf python-bidi reportlab music21 PyGuitarPro
+        run: pip install -q -r requirements.txt
 
       - name: הוספת השירים לחוברת
         env:

@@ -1,0 +1,5 @@
+pymupdf
+python-bidi
+reportlab
+music21
+PyGuitarPro
