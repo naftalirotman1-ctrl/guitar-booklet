@@ -1,0 +1,60 @@
+name: עדכון החוברת
+
+on:
+  push:
+    paths:
+      - 'new/**'
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: 'לבנות את החלק מחדש גם בלי שירים חדשים'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: booklet
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: התקנת LilyPond
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends lilypond
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: התקנת ספריות
+        run: pip install -q pymupdf python-bidi reportlab music21 PyGuitarPro
+
+      - name: הוספת השירים לחוברת
+        env:
+          REBUILD: ${{ inputs.rebuild && '1' || '0' }}
+        run: python3 scripts/ci.py
+
+      - name: שמירת החוברת המעודכנת במאגר
+        run: |
+          git config user.name "booklet-bot"
+          git config user.email "booklet-bot@users.noreply.github.com"
+          git add -A booklet new done
+          git diff --cached --quiet || git commit -m "עדכון החוברת: שירים חדשים"
+          git push
+
+      - name: קבצים להורדה
+        uses: actions/upload-artifact@v4
+        with:
+          name: booklet
+          path: |
+            booklet/*.pdf
+            output/*.zip
+          retention-days: 30
