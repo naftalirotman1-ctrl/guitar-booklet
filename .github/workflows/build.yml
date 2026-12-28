@@ -38,6 +38,12 @@ jobs:
       - name: התקנת ספריות
         run: pip install -q -r requirements.txt
 
+      - name: התקנת זיהוי תווים (רק אם הועלו תמונות או PDF)
+        run: |
+          if ls new/ | grep -qiE '\.(pdf|png|jpe?g)$'; then
+            pip install -q homr && homr --init
+          fi
+
       - name: הוספת השירים לחוברת
         env:
           REBUILD: ${{ inputs.rebuild && '1' || '0' }}

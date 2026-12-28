@@ -19,7 +19,8 @@ import convert, booklet, layout
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NEW, DONE, OUT = (os.path.join(ROOT, d) for d in ('new', 'done', 'output'))
 BOOK = os.path.join(ROOT, 'booklet', 'חוברת גיטרה.pdf')
-EXT = ('.mid', '.midi', '.gp3', '.gp4', '.gp5', '.gp', '.gpx', '.xml', '.musicxml', '.mxl', '.abc')
+IMG = ('.pdf', '.png', '.jpg', '.jpeg')
+EXT = IMG + ('.mid', '.midi', '.gp3', '.gp4', '.gp5', '.gp', '.gpx', '.xml', '.musicxml', '.mxl', '.abc')
 KEYS = {'שם': 'title', 'קרדיט': 'credit', 'הערה': 'pill', 'קטגוריה': 'category',
         'טרנספוזיציה': 'transpose', 'ערוץ': 'part'}
 
@@ -35,6 +36,23 @@ def details(path):
     return d, (txt if os.path.exists(txt) else None)
 
 
+def scan_to_xml(path):
+    """sheet-music image or PDF -> MusicXML with homr (one file = one song; PDF pages in order)."""
+    import subprocess, tempfile
+    work = tempfile.mkdtemp()
+    if path.lower().endswith('.pdf'):
+        pages = []
+        for i, pg in enumerate(pymupdf.open(path)):
+            f = os.path.join(work, f'p{i+1:02d}.png'); pg.get_pixmap(dpi=300).save(f); pages.append(f)
+    else:
+        f = os.path.join(work, 'p01' + os.path.splitext(path)[1].lower()); shutil.copy(path, f); pages = [f]
+    r = subprocess.run(['homr', '--no-title'] + pages, capture_output=True, text=True)
+    out = os.path.splitext(pages[0])[0] + '.musicxml'
+    if r.returncode or not os.path.exists(out):
+        raise SystemExit(f'זיהוי התווים נכשל עבור {os.path.basename(path)}:\n' + r.stdout[-800:] + r.stderr[-800:])
+    return out
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     files = sorted(f for f in glob.glob(os.path.join(NEW, '*')) if f.lower().endswith(EXT))
@@ -44,7 +62,8 @@ def main():
     new, report = [], []
     for f in files:
         d, _ = details(f)
-        r = convert.load(f, int(d['part']) - 1 if 'part' in d else None)
+        src = scan_to_xml(f) if f.lower().endswith(IMG) else f
+        r = convert.load(src, int(d['part']) - 1 if 'part' in d else None)
         part, base = r if isinstance(r, tuple) else (r, 0)
         title = d.get('title') or os.path.splitext(os.path.basename(f))[0]
         song, info = convert.to_song(part, title, base, int(d.get('transpose', 0)))
@@ -53,7 +72,8 @@ def main():
         if 'category' in d: song['category'] = d['category']
         song['src'] = os.path.basename(f)
         new.append(song)
-        report.append(f"{title}: סולם {info['key']}, משקל {info['time']}, {info['bars']} תיבות, סריגים {info['frets']}"
+        scan = ' (זוהה מתמונה, לבדוק!)' if f.lower().endswith(IMG) else ''
+        report.append(f"{title}{scan}: סולם {info['key']}, משקל {info['time']}, {info['bars']} תיבות, סריגים {info['frets']}"
                       + (f" | אזהרות: {'; '.join(info['warnings'])}" if info['warnings'] else ''))
     doc = pymupdf.open(BOOK)
     rep = booklet.get_rep(doc)
